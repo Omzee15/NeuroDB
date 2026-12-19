@@ -953,7 +953,7 @@ function setupEventListeners() {
 
   // Export Connection Modal
   document.getElementById('closeExportConnectionModal')?.addEventListener('click', () => closeExportConnectionModal());
-  document.getElementById('copyConnectionBtn')?.addEventListener('click', () => copyConnectionToClipboard());
+  document.getElementById('copyConnectionBtn')?.addEventListener('click', (e) => copyConnectionToClipboard(e.currentTarget));
   document.getElementById('exportConnectionFileBtn')?.addEventListener('click', () => exportConnectionToFile());
 
   // Connection URL toggle
@@ -1033,6 +1033,9 @@ function setupEventListeners() {
     }
   });
   document.getElementById('queryHistoryBtn')?.addEventListener('click', openQueryHistoryModal);
+  document.getElementById('historySearchInput')?.addEventListener('input', (e) => {
+    renderQueryHistory(e.target.value.trim());
+  });
   document.getElementById('clearEditorBtn')?.addEventListener('click', () => {
     queryEditor.value = '';
     updateLineNumbers();
@@ -1747,9 +1750,12 @@ function openConnectionModal(connection = null) {
     document.getElementById('connectionName').value = connection.name;
     document.getElementById('connectionHost').value = connection.host;
     document.getElementById('connectionPort').value = connection.port;
-    document.getElementById('connectionDatabase').value = connection.database || '';
     document.getElementById('connectionUser').value = connection.user;
     document.getElementById('connectionPassword').value = connection.password || '';
+    // saveServer replaces the whole record, so carry the existing SSL settings through the edit
+    if (connection.ssl !== undefined || connection.sslmode !== undefined) {
+      importedSslConfig = { ssl: connection.ssl, sslmode: connection.sslmode };
+    }
   } else {
     document.getElementById('connectionModalTitle').textContent = 'Add Connection';
     connectionForm.reset();
@@ -1968,10 +1974,23 @@ function closeExportConnectionModal() {
   document.getElementById('exportConnectionModal').classList.add('hidden');
 }
 
-function copyConnectionToClipboard() {
+// Briefly swap a button's label to "Copied!" so the user can tell the copy worked
+function flashCopiedFeedback(btn) {
+  if (!btn || btn.classList.contains('copied')) return;
+  const origHTML = btn.innerHTML;
+  btn.classList.add('copied');
+  btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px; vertical-align: -2px;"><path d="M2 8l4 4 8-8"/></svg>Copied!`;
+  setTimeout(() => {
+    btn.classList.remove('copied');
+    btn.innerHTML = origHTML;
+  }, 1500);
+}
+
+function copyConnectionToClipboard(btn) {
   const modal = document.getElementById('exportConnectionModal');
   const jsonContent = modal.dataset.jsonContent;
   navigator.clipboard.writeText(jsonContent).then(() => {
+    flashCopiedFeedback(btn);
     showNotification('Connection details copied to clipboard', 'success');
   }).catch(() => {
     // Fallback
@@ -1979,9 +1998,14 @@ function copyConnectionToClipboard() {
     textarea.value = jsonContent;
     document.body.appendChild(textarea);
     textarea.select();
-    document.execCommand('copy');
+    const ok = document.execCommand('copy');
     document.body.removeChild(textarea);
-    showNotification('Connection details copied to clipboard', 'success');
+    if (ok) {
+      flashCopiedFeedback(btn);
+      showNotification('Connection details copied to clipboard', 'success');
+    } else {
+      showNotification('Failed to copy connection details', 'error');
+    }
   });
 }
 
@@ -9888,14 +9912,14 @@ function renderQueryHistory(searchTerm = '') {
     const statusClass = item.success ? 'history-result-success' : 'history-result-error';
     const statusText = item.success 
       ? `${item.rowCount} rows` 
-      : `Error: ${item.error}`;
+      : `Error: ${escapeHtml(item.error)}`;
     
     historyItem.innerHTML = `
       <div class="history-header">
         <span class="history-timestamp">${timestamp}</span>
         <span class="history-execution-time">${item.executionTime}ms</span>
       </div>
-      <div class="history-query">${item.query}</div>
+      <div class="history-query">${escapeHtml(item.query)}</div>
       <div class="history-result-info ${statusClass}">${statusText}</div>
     `;
     

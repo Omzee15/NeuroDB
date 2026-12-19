@@ -3694,7 +3694,8 @@ body.platform-linux .window-controls {
   border-color: var(--accent-primary);
 }
 
-.btn-copy-query.copied {
+.btn-copy-query.copied,
+#copyConnectionBtn.copied {
   color: var(--success);
   border-color: var(--success);
 }
